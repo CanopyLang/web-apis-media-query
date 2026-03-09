@@ -1,0 +1,20 @@
+{
+    "type": "package",
+    "name": "canopy/web-apis-media-query",
+    "summary": "Reactive matchMedia subscriptions for dark mode, reduced motion, breakpoints, and more",
+    "license": "BSD-3-Clause",
+    "version": "1.0.0",
+    "exposed-modules": [
+        "Media",
+        "Media.Preference",
+        "Media.Breakpoint"
+    ],
+    "canopy-version": "0.19.0 <= v < 0.20.0",
+    "dependencies": {
+        "canopy/core": "1.0.0 <= v < 2.0.0",
+        "canopy/json": "1.1.0 <= v < 2.0.0"
+    },
+    "test-dependencies": {
+        "canopy/test": "1.0.0 <= v < 2.0.0"
+    }
+}

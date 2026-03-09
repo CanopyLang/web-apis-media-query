@@ -1,0 +1,419 @@
+module Media.Breakpoint exposing
+    ( BreakpointDef
+    , Breakpoints(..)
+    , ActiveBreakpoint
+    , tailwind
+    , bootstrap
+    , custom
+    , onChange
+    , current
+    , isAtLeast
+    , isBelow
+    , breakpointNames
+    , findBreakpoint
+    , toBreakpointDefs
+    )
+
+
+{-| Viewport breakpoint detection via CSS media queries.
+
+Provides a subscription-based API for detecting which viewport breakpoint
+is currently active, with pre-built configurations for popular CSS
+frameworks.
+
+
+# Types
+
+@docs BreakpointDef, Breakpoints, ActiveBreakpoint
+
+
+# Pre-built Breakpoint Sets
+
+@docs tailwind, bootstrap
+
+
+# Custom Breakpoints
+
+@docs custom
+
+
+# Subscriptions
+
+@docs onChange
+
+
+# Tasks
+
+@docs current
+
+
+# Utilities
+
+@docs isAtLeast, isBelow, breakpointNames, findBreakpoint, toBreakpointDefs
+
+-}
+
+
+import Media
+import Task exposing (Task)
+
+
+
+-- TYPES
+
+
+{-| A named viewport width breakpoint.
+
+Breakpoints are defined as minimum widths. A breakpoint is "active" when
+the viewport width is >= its minWidth and < the next breakpoint's minWidth.
+-}
+type alias BreakpointDef =
+    { name : String
+    , minWidth : Int
+    }
+
+
+{-| A set of breakpoint definitions, ordered from smallest to largest.
+-}
+type Breakpoints
+    = Breakpoints (List BreakpointDef)
+
+
+{-| The currently active breakpoint.
+-}
+type alias ActiveBreakpoint =
+    { name : String
+    , minWidth : Int
+    , index : Int
+    }
+
+
+
+-- PRE-BUILT BREAKPOINTS
+
+
+{-| A common set of breakpoints matching Tailwind CSS defaults.
+
+    [ { name = "xs",  minWidth = 0 }
+    , { name = "sm",  minWidth = 640 }
+    , { name = "md",  minWidth = 768 }
+    , { name = "lg",  minWidth = 1024 }
+    , { name = "xl",  minWidth = 1280 }
+    , { name = "2xl", minWidth = 1536 }
+    ]
+-}
+tailwind : Breakpoints
+tailwind =
+    Breakpoints
+        [ { name = "xs", minWidth = 0 }
+        , { name = "sm", minWidth = 640 }
+        , { name = "md", minWidth = 768 }
+        , { name = "lg", minWidth = 1024 }
+        , { name = "xl", minWidth = 1280 }
+        , { name = "2xl", minWidth = 1536 }
+        ]
+
+
+{-| Bootstrap-compatible breakpoints.
+
+    [ { name = "xs",  minWidth = 0 }
+    , { name = "sm",  minWidth = 576 }
+    , { name = "md",  minWidth = 768 }
+    , { name = "lg",  minWidth = 992 }
+    , { name = "xl",  minWidth = 1200 }
+    , { name = "xxl", minWidth = 1400 }
+    ]
+-}
+bootstrap : Breakpoints
+bootstrap =
+    Breakpoints
+        [ { name = "xs", minWidth = 0 }
+        , { name = "sm", minWidth = 576 }
+        , { name = "md", minWidth = 768 }
+        , { name = "lg", minWidth = 992 }
+        , { name = "xl", minWidth = 1200 }
+        , { name = "xxl", minWidth = 1400 }
+        ]
+
+
+{-| Create a custom set of breakpoints.
+
+The list should be ordered by minWidth (smallest first). The first entry
+should have minWidth = 0 to cover all viewport widths.
+
+    myBreakpoints =
+        Media.Breakpoint.custom
+            [ { name = "mobile", minWidth = 0 }
+            , { name = "tablet", minWidth = 600 }
+            , { name = "desktop", minWidth = 1024 }
+            ]
+-}
+custom : List BreakpointDef -> Breakpoints
+custom defs =
+    Breakpoints (sortByMinWidth defs)
+
+
+sortByMinWidth : List BreakpointDef -> List BreakpointDef
+sortByMinWidth defs =
+    List.sortBy .minWidth defs
+
+
+
+-- SUBSCRIPTIONS
+
+
+{-| Subscribe to breakpoint changes.
+
+Creates media query subscriptions for each breakpoint boundary and
+determines the active breakpoint whenever the viewport crosses a boundary.
+
+    subscriptions : Model -> Sub Msg
+    subscriptions _ =
+        Media.Breakpoint.onChange Media.Breakpoint.tailwind BreakpointChanged
+-}
+onChange : Breakpoints -> (ActiveBreakpoint -> msg) -> Sub msg
+onChange (Breakpoints defs) tagger =
+    let
+        queries =
+            breakpointQueries defs
+    in
+    Sub.batch (List.map (\q -> Media.on q (matchToBreakpoint defs tagger)) queries)
+
+
+matchToBreakpoint : List BreakpointDef -> (ActiveBreakpoint -> msg) -> Media.Match -> msg
+matchToBreakpoint defs tagger match =
+    tagger (resolveFromMatch defs match)
+
+
+resolveFromMatch : List BreakpointDef -> Media.Match -> ActiveBreakpoint
+resolveFromMatch defs match =
+    let
+        matchedWidth =
+            parseMinWidth match.query
+    in
+    if match.matches then
+        findActiveByWidth defs matchedWidth
+    else
+        findFallbackBelow defs matchedWidth
+
+
+parseMinWidth : String -> Int
+parseMinWidth queryStr =
+    extractNumber queryStr 0
+
+
+extractNumber : String -> Int -> Int
+extractNumber str default =
+    let
+        digits =
+            String.filter Char.isDigit str
+    in
+    Maybe.withDefault default (String.toInt digits)
+
+
+findActiveByWidth : List BreakpointDef -> Int -> ActiveBreakpoint
+findActiveByWidth defs width =
+    findLastMatching defs width 0 { name = "xs", minWidth = 0, index = 0 }
+
+
+findLastMatching : List BreakpointDef -> Int -> Int -> ActiveBreakpoint -> ActiveBreakpoint
+findLastMatching defs width idx best =
+    case defs of
+        [] ->
+            best
+
+        def :: rest ->
+            if def.minWidth <= width then
+                findLastMatching rest width (idx + 1)
+                    { name = def.name, minWidth = def.minWidth, index = idx }
+            else
+                findLastMatching rest width (idx + 1) best
+
+
+findFallbackBelow : List BreakpointDef -> Int -> ActiveBreakpoint
+findFallbackBelow defs width =
+    findLastBelow defs width 0 { name = "xs", minWidth = 0, index = 0 }
+
+
+findLastBelow : List BreakpointDef -> Int -> Int -> ActiveBreakpoint -> ActiveBreakpoint
+findLastBelow defs width idx best =
+    case defs of
+        [] ->
+            best
+
+        def :: rest ->
+            if def.minWidth < width then
+                findLastBelow rest width (idx + 1)
+                    { name = def.name, minWidth = def.minWidth, index = idx }
+            else
+                findLastBelow rest width (idx + 1) best
+
+
+breakpointQueries : List BreakpointDef -> List String
+breakpointQueries defs =
+    List.filterMap breakpointToQuery defs
+
+
+breakpointToQuery : BreakpointDef -> Maybe String
+breakpointToQuery def =
+    if def.minWidth == 0 then
+        Nothing
+    else
+        Just ("(min-width: " ++ String.fromInt def.minWidth ++ "px)")
+
+
+
+-- TASKS
+
+
+{-| Get the current active breakpoint (one-shot).
+
+Queries all breakpoint boundaries and determines which one is active.
+-}
+current : Breakpoints -> Task Never ActiveBreakpoint
+current (Breakpoints defs) =
+    let
+        queries =
+            breakpointQueries defs
+    in
+    queryAll queries
+        |> Task.map (resolveActiveBreakpoint defs)
+
+
+queryAll : List String -> Task Never (List Media.Match)
+queryAll queries =
+    case queries of
+        [] ->
+            Task.succeed []
+
+        q :: rest ->
+            Media.query q
+                |> Task.andThen (\match ->
+                    queryAll rest
+                        |> Task.map (\matches -> match :: matches)
+                )
+
+
+resolveActiveBreakpoint : List BreakpointDef -> List Media.Match -> ActiveBreakpoint
+resolveActiveBreakpoint defs matches =
+    let
+        matchingWidths =
+            List.filterMap matchToWidth matches
+
+        highestMatch =
+            List.foldl max 0 matchingWidths
+    in
+    findActiveFromWidths defs highestMatch
+
+
+matchToWidth : Media.Match -> Maybe Int
+matchToWidth match =
+    if match.matches then
+        Just (extractNumber match.query 0)
+    else
+        Nothing
+
+
+findActiveFromWidths : List BreakpointDef -> Int -> ActiveBreakpoint
+findActiveFromWidths defs highest =
+    if highest == 0 then
+        firstBreakpoint defs
+    else
+        findActiveByWidth defs highest
+
+
+firstBreakpoint : List BreakpointDef -> ActiveBreakpoint
+firstBreakpoint defs =
+    case defs of
+        def :: _ ->
+            { name = def.name, minWidth = def.minWidth, index = 0 }
+
+        [] ->
+            { name = "xs", minWidth = 0, index = 0 }
+
+
+
+-- UTILITIES
+
+
+{-| Check if the viewport is at or above a named breakpoint.
+
+    Media.Breakpoint.isAtLeast tailwind "md" currentBreakpoint
+    -- True if viewport >= 768px
+-}
+isAtLeast : Breakpoints -> String -> ActiveBreakpoint -> Bool
+isAtLeast (Breakpoints defs) name active =
+    case findBreakpointIndex defs name 0 of
+        Nothing ->
+            False
+
+        Just targetIdx ->
+            active.index >= targetIdx
+
+
+{-| Check if the viewport is below a named breakpoint.
+
+    Media.Breakpoint.isBelow tailwind "lg" currentBreakpoint
+    -- True if viewport < 1024px
+-}
+isBelow : Breakpoints -> String -> ActiveBreakpoint -> Bool
+isBelow (Breakpoints defs) name active =
+    case findBreakpointIndex defs name 0 of
+        Nothing ->
+            True
+
+        Just targetIdx ->
+            active.index < targetIdx
+
+
+findBreakpointIndex : List BreakpointDef -> String -> Int -> Maybe Int
+findBreakpointIndex defs name idx =
+    case defs of
+        [] ->
+            Nothing
+
+        def :: rest ->
+            if def.name == name then
+                Just idx
+            else
+                findBreakpointIndex rest name (idx + 1)
+
+
+{-| Get the list of breakpoint names from a Breakpoints value.
+
+Useful for debugging or building UI that displays current breakpoint info.
+-}
+breakpointNames : Breakpoints -> List String
+breakpointNames (Breakpoints defs) =
+    List.map .name defs
+
+
+{-| Find a breakpoint definition by name.
+
+Returns Nothing if no breakpoint with the given name exists.
+-}
+findBreakpoint : Breakpoints -> String -> Maybe BreakpointDef
+findBreakpoint (Breakpoints defs) name =
+    findInList defs name
+
+
+findInList : List BreakpointDef -> String -> Maybe BreakpointDef
+findInList defs name =
+    case defs of
+        [] ->
+            Nothing
+
+        def :: rest ->
+            if def.name == name then
+                Just def
+            else
+                findInList rest name
+
+
+{-| Convert a Breakpoints value to its underlying list of BreakpointDefs.
+
+Useful for iteration and inspection.
+-}
+toBreakpointDefs : Breakpoints -> List BreakpointDef
+toBreakpointDefs (Breakpoints defs) =
+    defs

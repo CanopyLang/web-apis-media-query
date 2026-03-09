@@ -1,0 +1,505 @@
+module Media.Preference exposing
+    ( ColorScheme(..)
+    , MotionPreference(..)
+    , ContrastPreference(..)
+    , TransparencyPreference(..)
+    , DisplayMode(..)
+    , Orientation(..)
+    , onColorScheme
+    , colorScheme
+    , onMotionPreference
+    , motionPreference
+    , onContrastPreference
+    , contrastPreference
+    , onTransparencyPreference
+    , transparencyPreference
+    , onDisplayMode
+    , displayMode
+    , onOrientation
+    , orientation
+    , colorSchemeToString
+    , colorSchemeFromString
+    , motionPreferenceToString
+    , motionPreferenceFromString
+    , contrastPreferenceToString
+    , contrastPreferenceFromString
+    , transparencyPreferenceToString
+    , transparencyPreferenceFromString
+    , displayModeToString
+    , displayModeFromString
+    , orientationToString
+    , orientationFromString
+    )
+
+
+{-| User preference detection via CSS media queries.
+
+Provides typed subscriptions for common user preferences such as dark mode,
+reduced motion, high contrast, and more. Each preference maps to a standard
+CSS media query evaluated via `window.matchMedia`.
+
+
+# Color Scheme
+
+@docs ColorScheme, onColorScheme, colorScheme
+
+
+# Motion Preference
+
+@docs MotionPreference, onMotionPreference, motionPreference
+
+
+# Contrast Preference
+
+@docs ContrastPreference, onContrastPreference, contrastPreference
+
+
+# Transparency Preference
+
+@docs TransparencyPreference, onTransparencyPreference, transparencyPreference
+
+
+# Display Mode
+
+@docs DisplayMode, onDisplayMode, displayMode
+
+
+# Orientation
+
+@docs Orientation, onOrientation, orientation
+
+
+# String Conversions
+
+@docs colorSchemeToString, colorSchemeFromString
+@docs motionPreferenceToString, motionPreferenceFromString
+@docs contrastPreferenceToString, contrastPreferenceFromString
+@docs transparencyPreferenceToString, transparencyPreferenceFromString
+@docs displayModeToString, displayModeFromString
+@docs orientationToString, orientationFromString
+
+-}
+
+
+import Media
+import Task exposing (Task)
+
+
+
+-- TYPES
+
+
+{-| The user's preferred color scheme.
+
+Maps to the `prefers-color-scheme` media query. When the system or browser
+is set to dark mode, `Dark` is reported. Otherwise `Light`.
+-}
+type ColorScheme
+    = Light
+    | Dark
+
+
+{-| The user's motion preference.
+
+Maps to `prefers-reduced-motion`. Users with vestibular disorders set this
+to reduce or eliminate animations. Respecting this is an accessibility
+requirement (WCAG 2.1 Level AAA criterion 2.3.3).
+-}
+type MotionPreference
+    = NoPreference
+    | ReduceMotion
+
+
+{-| The user's contrast preference.
+
+Maps to `prefers-contrast` and `forced-colors` media queries.
+-}
+type ContrastPreference
+    = NoContrastPreference
+    | HighContrast
+    | LowContrast
+    | ForcedColors
+
+
+{-| The user's transparency preference.
+
+Maps to `prefers-reduced-transparency`.
+-}
+type TransparencyPreference
+    = NoTransparencyPreference
+    | ReduceTransparency
+
+
+{-| The display mode of the page.
+
+Detects whether the page is being displayed on screen or is in
+print/print-preview mode via the `print` media query.
+-}
+type DisplayMode
+    = Screen
+    | Print
+
+
+{-| The device orientation.
+
+Maps to the `orientation` media query.
+-}
+type Orientation
+    = Portrait
+    | Landscape
+
+
+
+-- COLOR SCHEME
+
+
+{-| Subscribe to the user's preferred color scheme.
+
+Fires whenever the user changes their OS/browser theme setting.
+
+    subscriptions : Model -> Sub Msg
+    subscriptions _ =
+        Media.Preference.onColorScheme ColorSchemeChanged
+-}
+onColorScheme : (ColorScheme -> msg) -> Sub msg
+onColorScheme tagger =
+    Media.matches "(prefers-color-scheme: dark)" (\isDark -> tagger (boolToColorScheme isDark))
+
+
+boolToColorScheme : Bool -> ColorScheme
+boolToColorScheme isDark =
+    if isDark then
+        Dark
+    else
+        Light
+
+
+{-| Get the current color scheme (one-shot).
+-}
+colorScheme : Task Never ColorScheme
+colorScheme =
+    Media.query "(prefers-color-scheme: dark)"
+        |> Task.map (\m -> boolToColorScheme m.matches)
+
+
+
+-- MOTION PREFERENCE
+
+
+{-| Subscribe to the user's motion preference.
+
+    subscriptions : Model -> Sub Msg
+    subscriptions _ =
+        Media.Preference.onMotionPreference MotionPrefChanged
+-}
+onMotionPreference : (MotionPreference -> msg) -> Sub msg
+onMotionPreference tagger =
+    Media.matches "(prefers-reduced-motion: reduce)" (\isReduced -> tagger (boolToMotionPref isReduced))
+
+
+boolToMotionPref : Bool -> MotionPreference
+boolToMotionPref isReduced =
+    if isReduced then
+        ReduceMotion
+    else
+        NoPreference
+
+
+{-| Get the current motion preference (one-shot).
+-}
+motionPreference : Task Never MotionPreference
+motionPreference =
+    Media.query "(prefers-reduced-motion: reduce)"
+        |> Task.map (\m -> boolToMotionPref m.matches)
+
+
+
+-- CONTRAST PREFERENCE
+
+
+{-| Subscribe to the user's contrast preference.
+
+Monitors both `prefers-contrast` and `forced-colors` media queries
+to determine the overall contrast preference.
+-}
+onContrastPreference : (ContrastPreference -> msg) -> Sub msg
+onContrastPreference tagger =
+    Media.matches "(forced-colors: active)" (\isForced -> tagger (boolToForcedOrHigh isForced))
+
+
+boolToForcedOrHigh : Bool -> ContrastPreference
+boolToForcedOrHigh isForced =
+    if isForced then
+        ForcedColors
+    else
+        NoContrastPreference
+
+
+{-| Get the current contrast preference (one-shot).
+-}
+contrastPreference : Task Never ContrastPreference
+contrastPreference =
+    Media.query "(forced-colors: active)"
+        |> Task.map (\m -> boolToForcedOrHigh m.matches)
+
+
+
+-- TRANSPARENCY PREFERENCE
+
+
+{-| Subscribe to the user's transparency preference.
+-}
+onTransparencyPreference : (TransparencyPreference -> msg) -> Sub msg
+onTransparencyPreference tagger =
+    Media.matches "(prefers-reduced-transparency: reduce)" (\isReduced -> tagger (boolToTransparencyPref isReduced))
+
+
+boolToTransparencyPref : Bool -> TransparencyPreference
+boolToTransparencyPref isReduced =
+    if isReduced then
+        ReduceTransparency
+    else
+        NoTransparencyPreference
+
+
+{-| Get the current transparency preference (one-shot).
+-}
+transparencyPreference : Task Never TransparencyPreference
+transparencyPreference =
+    Media.query "(prefers-reduced-transparency: reduce)"
+        |> Task.map (\m -> boolToTransparencyPref m.matches)
+
+
+
+-- DISPLAY MODE
+
+
+{-| Subscribe to display mode changes (screen vs print).
+
+Useful for preparing content differently when the user triggers
+print or print preview.
+-}
+onDisplayMode : (DisplayMode -> msg) -> Sub msg
+onDisplayMode tagger =
+    Media.matches "print" (\isPrint -> tagger (boolToDisplayMode isPrint))
+
+
+boolToDisplayMode : Bool -> DisplayMode
+boolToDisplayMode isPrint =
+    if isPrint then
+        Print
+    else
+        Screen
+
+
+{-| Get the current display mode (one-shot).
+-}
+displayMode : Task Never DisplayMode
+displayMode =
+    Media.query "print"
+        |> Task.map (\m -> boolToDisplayMode m.matches)
+
+
+
+-- ORIENTATION
+
+
+{-| Subscribe to device orientation changes.
+-}
+onOrientation : (Orientation -> msg) -> Sub msg
+onOrientation tagger =
+    Media.matches "(orientation: portrait)" (\isPortrait -> tagger (boolToOrientation isPortrait))
+
+
+boolToOrientation : Bool -> Orientation
+boolToOrientation isPortrait =
+    if isPortrait then
+        Portrait
+    else
+        Landscape
+
+
+{-| Get the current device orientation (one-shot).
+-}
+orientation : Task Never Orientation
+orientation =
+    Media.query "(orientation: portrait)"
+        |> Task.map (\m -> boolToOrientation m.matches)
+
+
+
+-- STRING CONVERSIONS
+
+
+{-| Convert a ColorScheme to its string representation.
+-}
+colorSchemeToString : ColorScheme -> String
+colorSchemeToString cs =
+    case cs of
+        Light ->
+            "light"
+
+        Dark ->
+            "dark"
+
+
+{-| Parse a string into a ColorScheme. Returns Nothing for unrecognized strings.
+-}
+colorSchemeFromString : String -> Maybe ColorScheme
+colorSchemeFromString str =
+    case str of
+        "light" ->
+            Just Light
+
+        "dark" ->
+            Just Dark
+
+        _ ->
+            Nothing
+
+
+{-| Convert a MotionPreference to its string representation.
+-}
+motionPreferenceToString : MotionPreference -> String
+motionPreferenceToString mp =
+    case mp of
+        NoPreference ->
+            "no-preference"
+
+        ReduceMotion ->
+            "reduce"
+
+
+{-| Parse a string into a MotionPreference. Returns Nothing for unrecognized strings.
+-}
+motionPreferenceFromString : String -> Maybe MotionPreference
+motionPreferenceFromString str =
+    case str of
+        "no-preference" ->
+            Just NoPreference
+
+        "reduce" ->
+            Just ReduceMotion
+
+        _ ->
+            Nothing
+
+
+{-| Convert a ContrastPreference to its string representation.
+-}
+contrastPreferenceToString : ContrastPreference -> String
+contrastPreferenceToString cp =
+    case cp of
+        NoContrastPreference ->
+            "no-preference"
+
+        HighContrast ->
+            "more"
+
+        LowContrast ->
+            "less"
+
+        ForcedColors ->
+            "forced"
+
+
+{-| Parse a string into a ContrastPreference. Returns Nothing for unrecognized strings.
+-}
+contrastPreferenceFromString : String -> Maybe ContrastPreference
+contrastPreferenceFromString str =
+    case str of
+        "no-preference" ->
+            Just NoContrastPreference
+
+        "more" ->
+            Just HighContrast
+
+        "less" ->
+            Just LowContrast
+
+        "forced" ->
+            Just ForcedColors
+
+        _ ->
+            Nothing
+
+
+{-| Convert a TransparencyPreference to its string representation.
+-}
+transparencyPreferenceToString : TransparencyPreference -> String
+transparencyPreferenceToString tp =
+    case tp of
+        NoTransparencyPreference ->
+            "no-preference"
+
+        ReduceTransparency ->
+            "reduce"
+
+
+{-| Parse a string into a TransparencyPreference. Returns Nothing for unrecognized strings.
+-}
+transparencyPreferenceFromString : String -> Maybe TransparencyPreference
+transparencyPreferenceFromString str =
+    case str of
+        "no-preference" ->
+            Just NoTransparencyPreference
+
+        "reduce" ->
+            Just ReduceTransparency
+
+        _ ->
+            Nothing
+
+
+{-| Convert a DisplayMode to its string representation.
+-}
+displayModeToString : DisplayMode -> String
+displayModeToString dm =
+    case dm of
+        Screen ->
+            "screen"
+
+        Print ->
+            "print"
+
+
+{-| Parse a string into a DisplayMode. Returns Nothing for unrecognized strings.
+-}
+displayModeFromString : String -> Maybe DisplayMode
+displayModeFromString str =
+    case str of
+        "screen" ->
+            Just Screen
+
+        "print" ->
+            Just Print
+
+        _ ->
+            Nothing
+
+
+{-| Convert an Orientation to its string representation.
+-}
+orientationToString : Orientation -> String
+orientationToString o =
+    case o of
+        Portrait ->
+            "portrait"
+
+        Landscape ->
+            "landscape"
+
+
+{-| Parse a string into an Orientation. Returns Nothing for unrecognized strings.
+-}
+orientationFromString : String -> Maybe Orientation
+orientationFromString str =
+    case str of
+        "portrait" ->
+            Just Portrait
+
+        "landscape" ->
+            Just Landscape
+
+        _ ->
+            Nothing

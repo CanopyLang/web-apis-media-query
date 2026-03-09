@@ -1,0 +1,494 @@
+module Test.Breakpoint exposing (main, tests)
+
+import Basics exposing (..)
+import Expect
+import Test exposing (..)
+import Media.Breakpoint exposing
+    ( BreakpointDef
+    , Breakpoints(..)
+    , ActiveBreakpoint
+    )
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Media.Breakpoint"
+        [ tailwindTests
+        , bootstrapTests
+        , customTests
+        , isAtLeastTests
+        , isBelowTests
+        , breakpointNamesTests
+        , findBreakpointTests
+        , toBreakpointDefsTests
+        , activeBreakpointTests
+        ]
+
+
+tailwindTests : Test
+tailwindTests =
+    describe "tailwind"
+        [ test "has 6 breakpoints" <|
+            \() ->
+                Media.Breakpoint.breakpointNames Media.Breakpoint.tailwind
+                    |> List.length
+                    |> Expect.equal 6
+        , test "first breakpoint is xs" <|
+            \() ->
+                Media.Breakpoint.breakpointNames Media.Breakpoint.tailwind
+                    |> List.head
+                    |> Expect.equal (Just "xs")
+        , test "last breakpoint is 2xl" <|
+            \() ->
+                Media.Breakpoint.breakpointNames Media.Breakpoint.tailwind
+                    |> List.reverse
+                    |> List.head
+                    |> Expect.equal (Just "2xl")
+        , test "contains sm" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "sm"
+                    |> Maybe.map .name
+                    |> Expect.equal (Just "sm")
+        , test "sm has minWidth 640" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "sm"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 640)
+        , test "md has minWidth 768" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "md"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 768)
+        , test "lg has minWidth 1024" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "lg"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 1024)
+        , test "xl has minWidth 1280" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "xl"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 1280)
+        , test "2xl has minWidth 1536" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "2xl"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 1536)
+        , test "xs has minWidth 0" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "xs"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 0)
+        , test "names are in correct order" <|
+            \() ->
+                Media.Breakpoint.breakpointNames Media.Breakpoint.tailwind
+                    |> Expect.equal [ "xs", "sm", "md", "lg", "xl", "2xl" ]
+        ]
+
+
+bootstrapTests : Test
+bootstrapTests =
+    describe "bootstrap"
+        [ test "has 6 breakpoints" <|
+            \() ->
+                Media.Breakpoint.breakpointNames Media.Breakpoint.bootstrap
+                    |> List.length
+                    |> Expect.equal 6
+        , test "first breakpoint is xs" <|
+            \() ->
+                Media.Breakpoint.breakpointNames Media.Breakpoint.bootstrap
+                    |> List.head
+                    |> Expect.equal (Just "xs")
+        , test "last breakpoint is xxl" <|
+            \() ->
+                Media.Breakpoint.breakpointNames Media.Breakpoint.bootstrap
+                    |> List.reverse
+                    |> List.head
+                    |> Expect.equal (Just "xxl")
+        , test "sm has minWidth 576" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.bootstrap "sm"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 576)
+        , test "md has minWidth 768" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.bootstrap "md"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 768)
+        , test "lg has minWidth 992" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.bootstrap "lg"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 992)
+        , test "xl has minWidth 1200" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.bootstrap "xl"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 1200)
+        , test "xxl has minWidth 1400" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.bootstrap "xxl"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 1400)
+        , test "names are in correct order" <|
+            \() ->
+                Media.Breakpoint.breakpointNames Media.Breakpoint.bootstrap
+                    |> Expect.equal [ "xs", "sm", "md", "lg", "xl", "xxl" ]
+        ]
+
+
+customTests : Test
+customTests =
+    describe "custom"
+        [ test "custom breakpoints are sorted by minWidth" <|
+            \() ->
+                let
+                    bp =
+                        Media.Breakpoint.custom
+                            [ { name = "large", minWidth = 1024 }
+                            , { name = "small", minWidth = 0 }
+                            , { name = "medium", minWidth = 600 }
+                            ]
+                in
+                Media.Breakpoint.breakpointNames bp
+                    |> Expect.equal [ "small", "medium", "large" ]
+        , test "custom breakpoints preserve names" <|
+            \() ->
+                let
+                    bp =
+                        Media.Breakpoint.custom
+                            [ { name = "mobile", minWidth = 0 }
+                            , { name = "tablet", minWidth = 768 }
+                            , { name = "desktop", minWidth = 1200 }
+                            ]
+                in
+                Media.Breakpoint.breakpointNames bp
+                    |> List.length
+                    |> Expect.equal 3
+        , test "custom single breakpoint" <|
+            \() ->
+                let
+                    bp =
+                        Media.Breakpoint.custom
+                            [ { name = "all", minWidth = 0 } ]
+                in
+                Media.Breakpoint.breakpointNames bp
+                    |> Expect.equal [ "all" ]
+        , test "custom empty list" <|
+            \() ->
+                let
+                    bp =
+                        Media.Breakpoint.custom []
+                in
+                Media.Breakpoint.breakpointNames bp
+                    |> Expect.equal []
+        , test "custom already sorted" <|
+            \() ->
+                let
+                    bp =
+                        Media.Breakpoint.custom
+                            [ { name = "a", minWidth = 0 }
+                            , { name = "b", minWidth = 500 }
+                            , { name = "c", minWidth = 1000 }
+                            ]
+                in
+                Media.Breakpoint.breakpointNames bp
+                    |> Expect.equal [ "a", "b", "c" ]
+        , test "custom minWidths are preserved" <|
+            \() ->
+                let
+                    bp =
+                        Media.Breakpoint.custom
+                            [ { name = "mobile", minWidth = 0 }
+                            , { name = "desktop", minWidth = 900 }
+                            ]
+                in
+                Media.Breakpoint.findBreakpoint bp "desktop"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 900)
+        ]
+
+
+isAtLeastTests : Test
+isAtLeastTests =
+    describe "isAtLeast"
+        [ test "xs is at least xs (index 0)" <|
+            \() ->
+                let
+                    active =
+                        { name = "xs", minWidth = 0, index = 0 }
+                in
+                Media.Breakpoint.isAtLeast Media.Breakpoint.tailwind "xs" active
+                    |> Expect.equal True
+        , test "md is at least xs" <|
+            \() ->
+                let
+                    active =
+                        { name = "md", minWidth = 768, index = 2 }
+                in
+                Media.Breakpoint.isAtLeast Media.Breakpoint.tailwind "xs" active
+                    |> Expect.equal True
+        , test "md is at least md" <|
+            \() ->
+                let
+                    active =
+                        { name = "md", minWidth = 768, index = 2 }
+                in
+                Media.Breakpoint.isAtLeast Media.Breakpoint.tailwind "md" active
+                    |> Expect.equal True
+        , test "sm is not at least md" <|
+            \() ->
+                let
+                    active =
+                        { name = "sm", minWidth = 640, index = 1 }
+                in
+                Media.Breakpoint.isAtLeast Media.Breakpoint.tailwind "md" active
+                    |> Expect.equal False
+        , test "xs is not at least lg" <|
+            \() ->
+                let
+                    active =
+                        { name = "xs", minWidth = 0, index = 0 }
+                in
+                Media.Breakpoint.isAtLeast Media.Breakpoint.tailwind "lg" active
+                    |> Expect.equal False
+        , test "2xl is at least sm" <|
+            \() ->
+                let
+                    active =
+                        { name = "2xl", minWidth = 1536, index = 5 }
+                in
+                Media.Breakpoint.isAtLeast Media.Breakpoint.tailwind "sm" active
+                    |> Expect.equal True
+        , test "unknown breakpoint name returns False" <|
+            \() ->
+                let
+                    active =
+                        { name = "md", minWidth = 768, index = 2 }
+                in
+                Media.Breakpoint.isAtLeast Media.Breakpoint.tailwind "giant" active
+                    |> Expect.equal False
+        ]
+
+
+isBelowTests : Test
+isBelowTests =
+    describe "isBelow"
+        [ test "xs is below sm" <|
+            \() ->
+                let
+                    active =
+                        { name = "xs", minWidth = 0, index = 0 }
+                in
+                Media.Breakpoint.isBelow Media.Breakpoint.tailwind "sm" active
+                    |> Expect.equal True
+        , test "xs is below md" <|
+            \() ->
+                let
+                    active =
+                        { name = "xs", minWidth = 0, index = 0 }
+                in
+                Media.Breakpoint.isBelow Media.Breakpoint.tailwind "md" active
+                    |> Expect.equal True
+        , test "md is not below md" <|
+            \() ->
+                let
+                    active =
+                        { name = "md", minWidth = 768, index = 2 }
+                in
+                Media.Breakpoint.isBelow Media.Breakpoint.tailwind "md" active
+                    |> Expect.equal False
+        , test "lg is not below md" <|
+            \() ->
+                let
+                    active =
+                        { name = "lg", minWidth = 1024, index = 3 }
+                in
+                Media.Breakpoint.isBelow Media.Breakpoint.tailwind "md" active
+                    |> Expect.equal False
+        , test "xs is not below xs" <|
+            \() ->
+                let
+                    active =
+                        { name = "xs", minWidth = 0, index = 0 }
+                in
+                Media.Breakpoint.isBelow Media.Breakpoint.tailwind "xs" active
+                    |> Expect.equal False
+        , test "unknown breakpoint name returns True" <|
+            \() ->
+                let
+                    active =
+                        { name = "2xl", minWidth = 1536, index = 5 }
+                in
+                Media.Breakpoint.isBelow Media.Breakpoint.tailwind "nonexistent" active
+                    |> Expect.equal True
+        , test "sm is below lg" <|
+            \() ->
+                let
+                    active =
+                        { name = "sm", minWidth = 640, index = 1 }
+                in
+                Media.Breakpoint.isBelow Media.Breakpoint.tailwind "lg" active
+                    |> Expect.equal True
+        ]
+
+
+breakpointNamesTests : Test
+breakpointNamesTests =
+    describe "breakpointNames"
+        [ test "tailwind has correct names" <|
+            \() ->
+                Media.Breakpoint.breakpointNames Media.Breakpoint.tailwind
+                    |> Expect.equal [ "xs", "sm", "md", "lg", "xl", "2xl" ]
+        , test "bootstrap has correct names" <|
+            \() ->
+                Media.Breakpoint.breakpointNames Media.Breakpoint.bootstrap
+                    |> Expect.equal [ "xs", "sm", "md", "lg", "xl", "xxl" ]
+        , test "custom breakpoints have correct names" <|
+            \() ->
+                let
+                    bp =
+                        Media.Breakpoint.custom
+                            [ { name = "a", minWidth = 0 }
+                            , { name = "b", minWidth = 500 }
+                            ]
+                in
+                Media.Breakpoint.breakpointNames bp
+                    |> Expect.equal [ "a", "b" ]
+        , test "empty breakpoints return empty list" <|
+            \() ->
+                Media.Breakpoint.breakpointNames (Media.Breakpoint.custom [])
+                    |> Expect.equal []
+        ]
+
+
+findBreakpointTests : Test
+findBreakpointTests =
+    describe "findBreakpoint"
+        [ test "finds existing breakpoint" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "md"
+                    |> Maybe.map .name
+                    |> Expect.equal (Just "md")
+        , test "found breakpoint has correct name" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "md"
+                    |> Maybe.map .name
+                    |> Expect.equal (Just "md")
+        , test "found breakpoint has correct minWidth" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "md"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 768)
+        , test "returns Nothing for nonexistent name" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "huge"
+                    |> Expect.equal Nothing
+        , test "returns Nothing for empty string" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind ""
+                    |> Expect.equal Nothing
+        , test "finds first breakpoint" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "xs"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 0)
+        , test "finds last breakpoint" <|
+            \() ->
+                Media.Breakpoint.findBreakpoint Media.Breakpoint.tailwind "2xl"
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 1536)
+        ]
+
+
+toBreakpointDefsTests : Test
+toBreakpointDefsTests =
+    describe "toBreakpointDefs"
+        [ test "returns all defs from tailwind" <|
+            \() ->
+                Media.Breakpoint.toBreakpointDefs Media.Breakpoint.tailwind
+                    |> List.length
+                    |> Expect.equal 6
+        , test "first def has name xs" <|
+            \() ->
+                Media.Breakpoint.toBreakpointDefs Media.Breakpoint.tailwind
+                    |> List.head
+                    |> Maybe.map .name
+                    |> Expect.equal (Just "xs")
+        , test "first def has minWidth 0" <|
+            \() ->
+                Media.Breakpoint.toBreakpointDefs Media.Breakpoint.tailwind
+                    |> List.head
+                    |> Maybe.map .minWidth
+                    |> Expect.equal (Just 0)
+        , test "custom roundtrip preserves defs" <|
+            \() ->
+                let
+                    defs =
+                        [ { name = "small", minWidth = 0 }
+                        , { name = "big", minWidth = 800 }
+                        ]
+
+                    bp =
+                        Media.Breakpoint.custom defs
+                in
+                Media.Breakpoint.toBreakpointDefs bp
+                    |> List.length
+                    |> Expect.equal 2
+        , test "empty custom returns empty defs" <|
+            \() ->
+                Media.Breakpoint.toBreakpointDefs (Media.Breakpoint.custom [])
+                    |> Expect.equal []
+        ]
+
+
+activeBreakpointTests : Test
+activeBreakpointTests =
+    describe "ActiveBreakpoint"
+        [ test "ActiveBreakpoint stores name" <|
+            \() ->
+                let
+                    ab =
+                        { name = "md", minWidth = 768, index = 2 }
+                in
+                Expect.equal "md" ab.name
+        , test "ActiveBreakpoint stores minWidth" <|
+            \() ->
+                let
+                    ab =
+                        { name = "md", minWidth = 768, index = 2 }
+                in
+                Expect.equal 768 ab.minWidth
+        , test "ActiveBreakpoint stores index" <|
+            \() ->
+                let
+                    ab =
+                        { name = "md", minWidth = 768, index = 2 }
+                in
+                Expect.equal 2 ab.index
+        , test "two identical ActiveBreakpoints are equal" <|
+            \() ->
+                let
+                    ab1 =
+                        { name = "lg", minWidth = 1024, index = 3 }
+
+                    ab2 =
+                        { name = "lg", minWidth = 1024, index = 3 }
+                in
+                Expect.equal ab1 ab2
+        , test "different ActiveBreakpoints are not equal" <|
+            \() ->
+                let
+                    ab1 =
+                        { name = "sm", minWidth = 640, index = 1 }
+
+                    ab2 =
+                        { name = "md", minWidth = 768, index = 2 }
+                in
+                Expect.notEqual ab1 ab2
+        ]

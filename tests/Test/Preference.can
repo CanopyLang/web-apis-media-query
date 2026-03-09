@@ -1,0 +1,366 @@
+module Test.Preference exposing (main, tests)
+
+import Basics exposing (..)
+import Expect
+import Test exposing (..)
+import Media.Preference exposing
+    ( ColorScheme(..)
+    , MotionPreference(..)
+    , ContrastPreference(..)
+    , TransparencyPreference(..)
+    , DisplayMode(..)
+    , Orientation(..)
+    )
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Media.Preference"
+        [ colorSchemeTests
+        , motionPreferenceTests
+        , contrastPreferenceTests
+        , transparencyPreferenceTests
+        , displayModeTests
+        , orientationTests
+        ]
+
+
+colorSchemeTests : Test
+colorSchemeTests =
+    describe "ColorScheme"
+        [ test "Light to string" <|
+            \() ->
+                Media.Preference.colorSchemeToString Light
+                    |> Expect.equal "light"
+        , test "Dark to string" <|
+            \() ->
+                Media.Preference.colorSchemeToString Dark
+                    |> Expect.equal "dark"
+        , test "light from string" <|
+            \() ->
+                Media.Preference.colorSchemeFromString "light"
+                    |> Expect.equal (Just Light)
+        , test "dark from string" <|
+            \() ->
+                Media.Preference.colorSchemeFromString "dark"
+                    |> Expect.equal (Just Dark)
+        , test "unknown from string returns Nothing" <|
+            \() ->
+                Media.Preference.colorSchemeFromString "sepia"
+                    |> Expect.equal Nothing
+        , test "empty from string returns Nothing" <|
+            \() ->
+                Media.Preference.colorSchemeFromString ""
+                    |> Expect.equal Nothing
+        , test "Light roundtrip" <|
+            \() ->
+                Media.Preference.colorSchemeFromString
+                    (Media.Preference.colorSchemeToString Light)
+                    |> Expect.equal (Just Light)
+        , test "Dark roundtrip" <|
+            \() ->
+                Media.Preference.colorSchemeFromString
+                    (Media.Preference.colorSchemeToString Dark)
+                    |> Expect.equal (Just Dark)
+        , test "Light equals Light" <|
+            \() ->
+                Expect.equal Light Light
+        , test "Dark equals Dark" <|
+            \() ->
+                Expect.equal Dark Dark
+        , test "Light not equal Dark" <|
+            \() ->
+                Expect.notEqual Light Dark
+        , test "capitalized Light from string returns Nothing" <|
+            \() ->
+                Media.Preference.colorSchemeFromString "Light"
+                    |> Expect.equal Nothing
+        ]
+
+
+motionPreferenceTests : Test
+motionPreferenceTests =
+    describe "MotionPreference"
+        [ test "NoPreference to string" <|
+            \() ->
+                Media.Preference.motionPreferenceToString NoPreference
+                    |> Expect.equal "no-preference"
+        , test "ReduceMotion to string" <|
+            \() ->
+                Media.Preference.motionPreferenceToString ReduceMotion
+                    |> Expect.equal "reduce"
+        , test "no-preference from string" <|
+            \() ->
+                Media.Preference.motionPreferenceFromString "no-preference"
+                    |> Expect.equal (Just NoPreference)
+        , test "reduce from string" <|
+            \() ->
+                Media.Preference.motionPreferenceFromString "reduce"
+                    |> Expect.equal (Just ReduceMotion)
+        , test "unknown from string returns Nothing" <|
+            \() ->
+                Media.Preference.motionPreferenceFromString "auto"
+                    |> Expect.equal Nothing
+        , test "empty from string returns Nothing" <|
+            \() ->
+                Media.Preference.motionPreferenceFromString ""
+                    |> Expect.equal Nothing
+        , test "NoPreference roundtrip" <|
+            \() ->
+                Media.Preference.motionPreferenceFromString
+                    (Media.Preference.motionPreferenceToString NoPreference)
+                    |> Expect.equal (Just NoPreference)
+        , test "ReduceMotion roundtrip" <|
+            \() ->
+                Media.Preference.motionPreferenceFromString
+                    (Media.Preference.motionPreferenceToString ReduceMotion)
+                    |> Expect.equal (Just ReduceMotion)
+        , test "NoPreference equals NoPreference" <|
+            \() ->
+                Expect.equal NoPreference NoPreference
+        , test "ReduceMotion equals ReduceMotion" <|
+            \() ->
+                Expect.equal ReduceMotion ReduceMotion
+        , test "NoPreference not equal ReduceMotion" <|
+            \() ->
+                Expect.notEqual NoPreference ReduceMotion
+        ]
+
+
+contrastPreferenceTests : Test
+contrastPreferenceTests =
+    describe "ContrastPreference"
+        [ test "NoContrastPreference to string" <|
+            \() ->
+                Media.Preference.contrastPreferenceToString NoContrastPreference
+                    |> Expect.equal "no-preference"
+        , test "HighContrast to string" <|
+            \() ->
+                Media.Preference.contrastPreferenceToString HighContrast
+                    |> Expect.equal "more"
+        , test "LowContrast to string" <|
+            \() ->
+                Media.Preference.contrastPreferenceToString LowContrast
+                    |> Expect.equal "less"
+        , test "ForcedColors to string" <|
+            \() ->
+                Media.Preference.contrastPreferenceToString ForcedColors
+                    |> Expect.equal "forced"
+        , test "no-preference from string" <|
+            \() ->
+                Media.Preference.contrastPreferenceFromString "no-preference"
+                    |> Expect.equal (Just NoContrastPreference)
+        , test "more from string" <|
+            \() ->
+                Media.Preference.contrastPreferenceFromString "more"
+                    |> Expect.equal (Just HighContrast)
+        , test "less from string" <|
+            \() ->
+                Media.Preference.contrastPreferenceFromString "less"
+                    |> Expect.equal (Just LowContrast)
+        , test "forced from string" <|
+            \() ->
+                Media.Preference.contrastPreferenceFromString "forced"
+                    |> Expect.equal (Just ForcedColors)
+        , test "unknown from string returns Nothing" <|
+            \() ->
+                Media.Preference.contrastPreferenceFromString "custom"
+                    |> Expect.equal Nothing
+        , test "empty from string returns Nothing" <|
+            \() ->
+                Media.Preference.contrastPreferenceFromString ""
+                    |> Expect.equal Nothing
+        , test "NoContrastPreference roundtrip" <|
+            \() ->
+                Media.Preference.contrastPreferenceFromString
+                    (Media.Preference.contrastPreferenceToString NoContrastPreference)
+                    |> Expect.equal (Just NoContrastPreference)
+        , test "HighContrast roundtrip" <|
+            \() ->
+                Media.Preference.contrastPreferenceFromString
+                    (Media.Preference.contrastPreferenceToString HighContrast)
+                    |> Expect.equal (Just HighContrast)
+        , test "LowContrast roundtrip" <|
+            \() ->
+                Media.Preference.contrastPreferenceFromString
+                    (Media.Preference.contrastPreferenceToString LowContrast)
+                    |> Expect.equal (Just LowContrast)
+        , test "ForcedColors roundtrip" <|
+            \() ->
+                Media.Preference.contrastPreferenceFromString
+                    (Media.Preference.contrastPreferenceToString ForcedColors)
+                    |> Expect.equal (Just ForcedColors)
+        , test "All contrast prefs are distinct" <|
+            \() ->
+                let
+                    strs =
+                        List.map Media.Preference.contrastPreferenceToString
+                            [ NoContrastPreference, HighContrast, LowContrast, ForcedColors ]
+                in
+                Expect.equal 4 (List.length (unique strs))
+        ]
+
+
+transparencyPreferenceTests : Test
+transparencyPreferenceTests =
+    describe "TransparencyPreference"
+        [ test "NoTransparencyPreference to string" <|
+            \() ->
+                Media.Preference.transparencyPreferenceToString NoTransparencyPreference
+                    |> Expect.equal "no-preference"
+        , test "ReduceTransparency to string" <|
+            \() ->
+                Media.Preference.transparencyPreferenceToString ReduceTransparency
+                    |> Expect.equal "reduce"
+        , test "no-preference from string" <|
+            \() ->
+                Media.Preference.transparencyPreferenceFromString "no-preference"
+                    |> Expect.equal (Just NoTransparencyPreference)
+        , test "reduce from string" <|
+            \() ->
+                Media.Preference.transparencyPreferenceFromString "reduce"
+                    |> Expect.equal (Just ReduceTransparency)
+        , test "unknown from string returns Nothing" <|
+            \() ->
+                Media.Preference.transparencyPreferenceFromString "increase"
+                    |> Expect.equal Nothing
+        , test "empty from string returns Nothing" <|
+            \() ->
+                Media.Preference.transparencyPreferenceFromString ""
+                    |> Expect.equal Nothing
+        , test "NoTransparencyPreference roundtrip" <|
+            \() ->
+                Media.Preference.transparencyPreferenceFromString
+                    (Media.Preference.transparencyPreferenceToString NoTransparencyPreference)
+                    |> Expect.equal (Just NoTransparencyPreference)
+        , test "ReduceTransparency roundtrip" <|
+            \() ->
+                Media.Preference.transparencyPreferenceFromString
+                    (Media.Preference.transparencyPreferenceToString ReduceTransparency)
+                    |> Expect.equal (Just ReduceTransparency)
+        ]
+
+
+displayModeTests : Test
+displayModeTests =
+    describe "DisplayMode"
+        [ test "Screen to string" <|
+            \() ->
+                Media.Preference.displayModeToString Screen
+                    |> Expect.equal "screen"
+        , test "Print to string" <|
+            \() ->
+                Media.Preference.displayModeToString Print
+                    |> Expect.equal "print"
+        , test "screen from string" <|
+            \() ->
+                Media.Preference.displayModeFromString "screen"
+                    |> Expect.equal (Just Screen)
+        , test "print from string" <|
+            \() ->
+                Media.Preference.displayModeFromString "print"
+                    |> Expect.equal (Just Print)
+        , test "unknown from string returns Nothing" <|
+            \() ->
+                Media.Preference.displayModeFromString "projection"
+                    |> Expect.equal Nothing
+        , test "empty from string returns Nothing" <|
+            \() ->
+                Media.Preference.displayModeFromString ""
+                    |> Expect.equal Nothing
+        , test "Screen roundtrip" <|
+            \() ->
+                Media.Preference.displayModeFromString
+                    (Media.Preference.displayModeToString Screen)
+                    |> Expect.equal (Just Screen)
+        , test "Print roundtrip" <|
+            \() ->
+                Media.Preference.displayModeFromString
+                    (Media.Preference.displayModeToString Print)
+                    |> Expect.equal (Just Print)
+        , test "Screen equals Screen" <|
+            \() ->
+                Expect.equal Screen Screen
+        , test "Print equals Print" <|
+            \() ->
+                Expect.equal Print Print
+        , test "Screen not equal Print" <|
+            \() ->
+                Expect.notEqual Screen Print
+        ]
+
+
+orientationTests : Test
+orientationTests =
+    describe "Orientation"
+        [ test "Portrait to string" <|
+            \() ->
+                Media.Preference.orientationToString Portrait
+                    |> Expect.equal "portrait"
+        , test "Landscape to string" <|
+            \() ->
+                Media.Preference.orientationToString Landscape
+                    |> Expect.equal "landscape"
+        , test "portrait from string" <|
+            \() ->
+                Media.Preference.orientationFromString "portrait"
+                    |> Expect.equal (Just Portrait)
+        , test "landscape from string" <|
+            \() ->
+                Media.Preference.orientationFromString "landscape"
+                    |> Expect.equal (Just Landscape)
+        , test "unknown from string returns Nothing" <|
+            \() ->
+                Media.Preference.orientationFromString "square"
+                    |> Expect.equal Nothing
+        , test "empty from string returns Nothing" <|
+            \() ->
+                Media.Preference.orientationFromString ""
+                    |> Expect.equal Nothing
+        , test "Portrait roundtrip" <|
+            \() ->
+                Media.Preference.orientationFromString
+                    (Media.Preference.orientationToString Portrait)
+                    |> Expect.equal (Just Portrait)
+        , test "Landscape roundtrip" <|
+            \() ->
+                Media.Preference.orientationFromString
+                    (Media.Preference.orientationToString Landscape)
+                    |> Expect.equal (Just Landscape)
+        , test "Portrait equals Portrait" <|
+            \() ->
+                Expect.equal Portrait Portrait
+        , test "Landscape equals Landscape" <|
+            \() ->
+                Expect.equal Landscape Landscape
+        , test "Portrait not equal Landscape" <|
+            \() ->
+                Expect.notEqual Portrait Landscape
+        ]
+
+
+
+-- HELPERS
+
+
+unique : List String -> List String
+unique list =
+    uniqueHelper list []
+
+
+uniqueHelper : List String -> List String -> List String
+uniqueHelper list acc =
+    case list of
+        [] ->
+            List.reverse acc
+
+        x :: rest ->
+            if List.member x acc then
+                uniqueHelper rest acc
+            else
+                uniqueHelper rest (x :: acc)

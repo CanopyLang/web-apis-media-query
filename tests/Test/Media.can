@@ -1,0 +1,225 @@
+module Test.Media exposing (main, tests)
+
+import Basics exposing (..)
+import Expect
+import Test exposing (..)
+import Media exposing (Match, MySub(..), MyCmd(..))
+
+
+main : Test
+main =
+    tests
+
+
+tests : Test
+tests =
+    describe "Media"
+        [ matchTypeTests
+        , subMapTests
+        , cmdMapTests
+        , subConstructorTests
+        ]
+
+
+matchTypeTests : Test
+matchTypeTests =
+    describe "Match type"
+        [ test "Match record stores query string" <|
+            \() ->
+                let
+                    m =
+                        { query = "(min-width: 768px)", matches = True }
+                in
+                Expect.equal "(min-width: 768px)" m.query
+        , test "Match record stores matches boolean true" <|
+            \() ->
+                let
+                    m =
+                        { query = "(prefers-color-scheme: dark)", matches = True }
+                in
+                Expect.equal True m.matches
+        , test "Match record stores matches boolean false" <|
+            \() ->
+                let
+                    m =
+                        { query = "(prefers-color-scheme: dark)", matches = False }
+                in
+                Expect.equal False m.matches
+        , test "Two Match records with same fields are equal" <|
+            \() ->
+                let
+                    m1 =
+                        { query = "print", matches = True }
+
+                    m2 =
+                        { query = "print", matches = True }
+                in
+                Expect.equal m1 m2
+        , test "Two Match records with different queries are not equal" <|
+            \() ->
+                let
+                    m1 =
+                        { query = "print", matches = True }
+
+                    m2 =
+                        { query = "screen", matches = True }
+                in
+                Expect.notEqual m1 m2
+        , test "Two Match records with different matches are not equal" <|
+            \() ->
+                let
+                    m1 =
+                        { query = "print", matches = True }
+
+                    m2 =
+                        { query = "print", matches = False }
+                in
+                Expect.notEqual m1 m2
+        ]
+
+
+subMapTests : Test
+subMapTests =
+    describe "subMap"
+        [ test "maps OnQuery tagger" <|
+            \() ->
+                let
+                    original =
+                        OnQuery "(min-width: 768px)" (\m -> m.query)
+
+                    mapped =
+                        Media.subMap String.toUpper original
+                in
+                case mapped of
+                    OnQuery q tagger ->
+                        Expect.equal "(MIN-WIDTH: 768PX)"
+                            (tagger { query = "(min-width: 768px)", matches = True })
+
+                    _ ->
+                        Expect.fail "Expected OnQuery"
+        , test "maps OnQuery preserves query string" <|
+            \() ->
+                let
+                    original =
+                        OnQuery "print" (\m -> m.query)
+
+                    mapped =
+                        Media.subMap String.length original
+                in
+                case mapped of
+                    OnQuery q _ ->
+                        Expect.equal "print" q
+
+                    _ ->
+                        Expect.fail "Expected OnQuery"
+        , test "maps OnMatches tagger" <|
+            \() ->
+                let
+                    original =
+                        OnMatches "(min-width: 768px)" (\b -> if b then "yes" else "no")
+
+                    mapped =
+                        Media.subMap String.toUpper original
+                in
+                case mapped of
+                    OnMatches q tagger ->
+                        Expect.equal "YES" (tagger True)
+
+                    _ ->
+                        Expect.fail "Expected OnMatches"
+        , test "maps OnMatches preserves query string" <|
+            \() ->
+                let
+                    original =
+                        OnMatches "print" (\b -> if b then 1 else 0)
+
+                    mapped =
+                        Media.subMap (\n -> n + 10) original
+                in
+                case mapped of
+                    OnMatches q tagger ->
+                        Expect.equal "print" q
+
+                    _ ->
+                        Expect.fail "Expected OnMatches"
+        , test "maps OnMatches with false" <|
+            \() ->
+                let
+                    original =
+                        OnMatches "screen" (\b -> if b then "yes" else "no")
+
+                    mapped =
+                        Media.subMap String.toUpper original
+                in
+                case mapped of
+                    OnMatches _ tagger ->
+                        Expect.equal "NO" (tagger False)
+
+                    _ ->
+                        Expect.fail "Expected OnMatches"
+        ]
+
+
+cmdMapTests : Test
+cmdMapTests =
+    describe "cmdMap"
+        [ test "maps NoOp to NoOp" <|
+            \() ->
+                case Media.cmdMap String.toUpper NoOp of
+                    NoOp ->
+                        Expect.pass
+        , test "maps NoOp with different function" <|
+            \() ->
+                case Media.cmdMap String.length NoOp of
+                    NoOp ->
+                        Expect.pass
+        ]
+
+
+subConstructorTests : Test
+subConstructorTests =
+    describe "sub constructors"
+        [ test "OnQuery holds query and tagger" <|
+            \() ->
+                case OnQuery "(min-width: 640px)" (\m -> m.matches) of
+                    OnQuery q tagger ->
+                        Expect.equal True
+                            (tagger { query = "(min-width: 640px)", matches = True })
+
+                    _ ->
+                        Expect.fail "Expected OnQuery"
+        , test "OnMatches holds query and tagger" <|
+            \() ->
+                case OnMatches "(orientation: portrait)" (\b -> not b) of
+                    OnMatches q tagger ->
+                        Expect.equal False (tagger True)
+
+                    _ ->
+                        Expect.fail "Expected OnMatches"
+        , test "OnQuery and OnMatches are different constructors" <|
+            \() ->
+                let
+                    isOnQuery sub =
+                        case sub of
+                            OnQuery _ _ ->
+                                True
+
+                            _ ->
+                                False
+                in
+                Expect.equal True
+                    (isOnQuery (OnQuery "test" (\m -> m.query)))
+        , test "OnMatches detected correctly" <|
+            \() ->
+                let
+                    isOnMatches sub =
+                        case sub of
+                            OnMatches _ _ ->
+                                True
+
+                            _ ->
+                                False
+                in
+                Expect.equal True
+                    (isOnMatches (OnMatches "test" (\b -> b)))
+        ]

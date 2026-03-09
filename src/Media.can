@@ -1,0 +1,341 @@
+effect module Media where { command = MyCmd, subscription = MySub } exposing
+    ( Match
+    , on
+    , matches
+    , query
+    , MySub(..)
+    , MyCmd(..)
+    , subMap
+    , cmdMap
+    )
+
+
+{-| Reactive CSS media query subscriptions via `window.matchMedia`.
+
+Subscribe to changes in CSS media queries and receive messages when the
+match state changes. This is the low-level building block used by
+`Media.Preference` and `Media.Breakpoint`.
+
+
+# Types
+
+@docs Match
+
+
+# Subscriptions
+
+@docs on, matches
+
+
+# Tasks
+
+@docs query
+
+-}
+
+
+foreign import javascript "external/media.js" as MediaFFI
+
+import Dict exposing (Dict)
+import Json.Decode
+import Platform
+import Process
+import Task exposing (Task)
+
+
+
+-- TYPES
+
+
+{-| The result of evaluating a media query.
+
+Contains the original query string and whether it currently matches.
+-}
+type alias Match =
+    { query : String
+    , matches : Bool
+    }
+
+
+
+-- SUBSCRIPTIONS
+
+
+{-| Subscribe to changes in a CSS media query.
+
+Fires whenever the match state changes. Use this to react to viewport
+changes, user preference changes, or any other CSS media query.
+
+    subscriptions : Model -> Sub Msg
+    subscriptions model =
+        Media.on "(min-width: 768px)" WideScreenChanged
+-}
+on : String -> (Match -> msg) -> Sub msg
+on queryStr tagger =
+    subscription (OnQuery queryStr tagger)
+
+
+{-| Subscribe to a boolean media query result.
+
+Simplified version of `on` that only produces True/False, discarding the
+query string.
+
+    subscriptions : Model -> Sub Msg
+    subscriptions model =
+        Media.matches "(prefers-color-scheme: dark)" DarkModeChanged
+-}
+matches : String -> (Bool -> msg) -> Sub msg
+matches queryStr tagger =
+    subscription (OnMatches queryStr tagger)
+
+
+
+-- TASKS
+
+
+{-| Check the current state of a media query (one-shot, not reactive).
+
+Returns a Task that resolves with the current match state. Useful for
+initial state in `init`.
+
+    init : ( Model, Cmd Msg )
+    init =
+        ( initialModel
+        , Media.query "(prefers-color-scheme: dark)"
+            |> Task.perform GotMediaQuery
+        )
+-}
+query : String -> Task Never Match
+query queryStr =
+    MediaFFI.queryMatches queryStr
+        |> Task.map (\m -> { query = queryStr, matches = m })
+
+
+
+-- EFFECT MANAGER INTERNALS
+
+
+type MySub msg
+    = OnQuery String (Match -> msg)
+    | OnMatches String (Bool -> msg)
+
+
+type MyCmd msg
+    = NoOp
+
+
+subMap : (a -> b) -> MySub a -> MySub b
+subMap func sub =
+    case sub of
+        OnQuery q tagger ->
+            OnQuery q (func << tagger)
+
+        OnMatches q tagger ->
+            OnMatches q (func << tagger)
+
+
+cmdMap : (a -> b) -> MyCmd a -> MyCmd b
+cmdMap func cmd =
+    case cmd of
+        NoOp ->
+            NoOp
+
+
+
+-- STATE
+
+
+type alias State msg =
+    { listeners : Dict String ListenerInfo
+    , subs : List (MySub msg)
+    }
+
+
+type alias ListenerInfo =
+    { mqlHandle : Json.Decode.Value
+    , listenerHandle : Json.Decode.Value
+    }
+
+
+type SelfMsg
+    = MediaChanged String Bool
+
+
+
+-- INIT
+
+
+init : Task Never (State msg)
+init =
+    Task.succeed { listeners = Dict.empty, subs = [] }
+
+
+
+-- ON EFFECTS
+
+
+onEffects : Platform.Router msg SelfMsg -> List (MyCmd msg) -> List (MySub msg) -> State msg -> Task Never (State msg)
+onEffects router cmds subs state =
+    let
+        newQueries =
+            collectQueries subs
+
+        oldQueries =
+            Dict.keys state.listeners
+
+        toAdd =
+            List.filter (\q -> not (Dict.member q state.listeners)) newQueries
+
+        toRemove =
+            List.filter (\q -> not (List.member q newQueries)) oldQueries
+    in
+    removeListeners toRemove state.listeners
+        |> Task.andThen (\remaining -> addListeners router toAdd remaining)
+        |> Task.map (\listeners -> { listeners = listeners, subs = subs })
+
+
+collectQueries : List (MySub msg) -> List String
+collectQueries subs =
+    List.foldl addQuery [] subs
+        |> List.reverse
+
+
+addQuery : MySub msg -> List String -> List String
+addQuery sub acc =
+    let
+        q =
+            subQuery sub
+    in
+    if List.member q acc then
+        acc
+    else
+        q :: acc
+
+
+subQuery : MySub msg -> String
+subQuery sub =
+    case sub of
+        OnQuery q _ ->
+            q
+
+        OnMatches q _ ->
+            q
+
+
+removeListeners : List String -> Dict String ListenerInfo -> Task Never (Dict String ListenerInfo)
+removeListeners queries listeners =
+    case queries of
+        [] ->
+            Task.succeed listeners
+
+        q :: rest ->
+            case Dict.get q listeners of
+                Nothing ->
+                    removeListeners rest listeners
+
+                Just info ->
+                    MediaFFI.removeChangeListener info.listenerHandle
+                        |> Task.andThen (\_ -> removeListeners rest (Dict.remove q listeners))
+
+
+addListeners : Platform.Router msg SelfMsg -> List String -> Dict String ListenerInfo -> Task Never (Dict String ListenerInfo)
+addListeners router queries listeners =
+    case queries of
+        [] ->
+            Task.succeed listeners
+
+        q :: rest ->
+            addOneListener router q
+                |> Task.andThen (\info -> addListeners router rest (Dict.insert q info listeners))
+
+
+addOneListener : Platform.Router msg SelfMsg -> String -> Task Never ListenerInfo
+addOneListener router queryStr =
+    let
+        sendSelf event =
+            Platform.sendToSelf router (decodeSelfEvent queryStr event)
+    in
+    MediaFFI.matchMedia queryStr
+        |> Task.andThen (\mqlHandle ->
+            MediaFFI.addChangeListener sendSelf mqlHandle
+                |> Task.map (\listenerHandle ->
+                    { mqlHandle = mqlHandle, listenerHandle = listenerHandle }
+                )
+        )
+
+
+decodeSelfEvent : String -> Json.Decode.Value -> SelfMsg
+decodeSelfEvent queryStr eventValue =
+    case MediaFFI.decodeSelfMsg selfMsgDecoder eventValue of
+        Just selfMsg ->
+            applyQueryToSelfMsg queryStr selfMsg
+
+        Nothing ->
+            MediaChanged queryStr False
+
+
+applyQueryToSelfMsg : String -> SelfMsg -> SelfMsg
+applyQueryToSelfMsg queryStr selfMsg =
+    case selfMsg of
+        MediaChanged _ m ->
+            MediaChanged queryStr m
+
+
+selfMsgDecoder : Json.Decode.Decoder SelfMsg
+selfMsgDecoder =
+    Json.Decode.field "$" Json.Decode.string
+        |> Json.Decode.andThen decodeSelfMsgByType
+
+
+decodeSelfMsgByType : String -> Json.Decode.Decoder SelfMsg
+decodeSelfMsgByType msgType =
+    case msgType of
+        "MediaChange" ->
+            Json.Decode.field "a" Json.Decode.bool
+                |> Json.Decode.map (MediaChanged "")
+
+        _ ->
+            Json.Decode.fail ("Unknown self message type: " ++ msgType)
+
+
+
+-- SELF MSG
+
+
+onSelfMsg : Platform.Router msg SelfMsg -> SelfMsg -> State msg -> Task Never (State msg)
+onSelfMsg router selfMsg state =
+    case selfMsg of
+        MediaChanged queryStr matchesVal ->
+            let
+                match =
+                    { query = queryStr, matches = matchesVal }
+            in
+            dispatchToSubscribers router queryStr match state.subs
+                |> Task.andThen (\_ -> Task.succeed state)
+
+
+dispatchToSubscribers : Platform.Router msg SelfMsg -> String -> Match -> List (MySub msg) -> Task Never ()
+dispatchToSubscribers router queryStr match subs =
+    case subs of
+        [] ->
+            Task.succeed ()
+
+        sub :: rest ->
+            dispatchOneSub router queryStr match sub
+                |> Task.andThen (\_ -> dispatchToSubscribers router queryStr match rest)
+
+
+dispatchOneSub : Platform.Router msg SelfMsg -> String -> Match -> MySub msg -> Task Never ()
+dispatchOneSub router queryStr match sub =
+    case sub of
+        OnQuery q tagger ->
+            if q == queryStr then
+                Platform.sendToApp router (tagger match)
+            else
+                Task.succeed ()
+
+        OnMatches q tagger ->
+            if q == queryStr then
+                Platform.sendToApp router (tagger match.matches)
+            else
+                Task.succeed ()
